@@ -36,7 +36,7 @@ def get_args() -> argparse.Namespace:
         formatter_class=argparse.RawTextHelpFormatter
     )
 
-    parser.add_argument('-v', '--version', action='version', version='OGD 1.0')
+    parser.add_argument('-v', '--version', action='version', version='OGD 0.5.2')
 
     # --- Required Arguments ---
     required = parser.add_argument_group('Required arguments')
