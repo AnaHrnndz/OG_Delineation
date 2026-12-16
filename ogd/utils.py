@@ -223,8 +223,8 @@ def write_annotated_tree(tree: PhyloTree, output_dir: Path, filename_base: str, 
     """
     output_path = output_dir / f"{filename_base}.tree_annot.nw"
     try:
-        # Convert props set to list for ete4 compatibility
-        tree.write(outfile=str(output_path), props=list(props), format_root_node=True)
+        # Convert props set to a sorted list (ete4 compatibility + same property order in every run)
+        tree.write(outfile=str(output_path), props=sorted(props), format_root_node=True)
         logging.info(f"Annotated tree written to: {output_path}")
     except IOError as e:
         logging.error(f"Failed to write annotated tree to {output_path}: {e}")

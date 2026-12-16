@@ -129,7 +129,7 @@ def write_seq2ogs(seq2ogs: Dict[str, Set[str]], output_path: Path, clean_tree_na
             # Add a header to the TSV file for clarity
             tsv_file.write("Sequence\tOGs_at_TaxaLevel\n")
             
-            for seq, ogs in seq2ogs.items():
+            for seq, ogs in sorted(seq2ogs.items()): # Sort rows for reproducible output
                 ogs_list = sorted(list(ogs)) # Sort for consistent output
                 
                 # Write TSV line
@@ -149,10 +149,10 @@ def write_ogs_info(ogs_info: Dict, clean_tree_name: str, output_path: Path):
     """
     
     def _join_helper(data):
-        """Safely joins list/set elements or returns '-'."""
+        """Safely joins list/set elements (sorted, for reproducible output) or returns '-'."""
         if isinstance(data, (list, set)) and data:
             # Ensure all elements are strings before joining
-            return ','.join(map(str, data))
+            return ','.join(sorted(map(str, data)))
         if isinstance(data, str) and data == '-':
             return '-'
         return '-' # Default for empty lists/sets

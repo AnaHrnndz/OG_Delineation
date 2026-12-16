@@ -311,7 +311,7 @@ def _calculate_species_overlap(n: PhyloTree, sp_in_ch1: Set[str], sp_in_ch2: Set
     """Calculates and returns the species overlap score."""
     
     overlapped_species = sp_in_ch1.intersection(sp_in_ch2)
-    n.add_prop('overlaped_species', list(overlapped_species))
+    n.add_prop('overlaped_species', sorted(overlapped_species, key=str))
     
     return round(len(overlapped_species) / len(sp_in_set), 4) if sp_in_set else 0.0
 
@@ -508,20 +508,25 @@ def _determine_evolutionary_event(n: PhyloTree, taxonomy_db: Any, so_score: floa
 
 # 6. Save remaining properties
 def _set_final_node_properties(n: PhyloTree, classification: Dict, sp_out: Set[str], so_score: float):
-    """Adds all final calculated properties to the node."""
-    n.add_prop('sp_in', list(set(classification['sp_in'])))
+    """Adds all final calculated properties to the node.
+
+    Set-valued properties are stored as sorted lists so that the annotated
+    tree is identical across runs (set iteration order depends on Python's
+    per-process hash randomization).
+    """
+    n.add_prop('sp_in', sorted(set(classification['sp_in']), key=str))
     n.add_prop('len_sp_in', len(set(classification['sp_in'])))
-    n.add_prop('sp_in_ch1', list(classification['sp_in_ch1']))
-    n.add_prop('sp_in_ch2', list(classification['sp_in_ch2']))
+    n.add_prop('sp_in_ch1', sorted(classification['sp_in_ch1'], key=str))
+    n.add_prop('sp_in_ch2', sorted(classification['sp_in_ch2'], key=str))
     n.add_prop('ch1_name', n.children[0].props.get('name'))
     n.add_prop('ch2_name', n.children[1].props.get('name'))
-    n.add_prop('leaves_in', list(classification['leaves_in_names']))
+    n.add_prop('leaves_in', sorted(classification['leaves_in_names'], key=str))
     n.add_prop('total_leaves', len(n))
     n.add_prop('len_leaves_in', len(classification['leaves_in']))
     n.add_prop('len_leaves_out', len(classification['leaves_out']))
-    n.add_prop('leaves_ch1', list(classification['leaves_in_ch1']))
-    n.add_prop('leaves_ch2', list(classification['leaves_in_ch2']))
-    n.add_prop('leaves_out', list(classification['leaves_out']))
+    n.add_prop('leaves_ch1', sorted(classification['leaves_in_ch1'], key=str))
+    n.add_prop('leaves_ch2', sorted(classification['leaves_in_ch2'], key=str))
+    n.add_prop('leaves_out', sorted(classification['leaves_out'], key=str))
     n.add_prop('so_score', so_score)
-    n.add_prop('sp_out', list(sp_out))
+    n.add_prop('sp_out', sorted(sp_out, key=str))
 
