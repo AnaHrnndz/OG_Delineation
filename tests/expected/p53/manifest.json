@@ -1,6 +1,6 @@
 {
   "generated_with": {
-    "commit": "6ee4da8",
+    "commit": "2edf06c",
     "taxonomy_db": "eggX_taxa.sqlite",
     "ete4": "4.4.0",
     "parameters": "defaults"
@@ -20,7 +20,7 @@
     },
     "tree_annot.nw": {
       "lines": 1,
-      "sha256": "f30e7b4ea4666fd5470072c7cb59086db81d02546de70660025893374fb96b26"
+      "sha256": "19e69a9b6fc3839928846f5d8ee907a89636a68eb6642d265b3dd644cfa22f22"
     }
   }
 }
