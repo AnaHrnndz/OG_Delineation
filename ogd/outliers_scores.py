@@ -455,7 +455,11 @@ def sp_lost(n, sp_out, level2sp_mem):
 
 
 def best_lin_lost(expected_sp: Set[str], found_sp: Set[str], taxonomy_db: Any) -> list:
-    """Identifies the most recent and significant lineage loss event."""
+    """Identifies the most inclusive lineage lost from the parent node.
+
+    Candidates are taxa (depth > 2) with >= 80% of their expected species lost;
+    the shallowest one (the largest lost clade) is returned as [taxon, percentage].
+    """
     
     lost_species = expected_sp.difference(found_sp)
     if not lost_species:
@@ -479,17 +483,23 @@ def best_lin_lost(expected_sp: Set[str], found_sp: Set[str], taxonomy_db: Any) -
         percentage_lost = len(lost_in_taxon) / len(expected_in_taxon)
 
         if percentage_lost >= 0.80:
-            # Get depth from any species in the taxon group to avoid extra DB calls
-            depth = len(lineage_cache[next(iter(expected_in_taxon))])
+            # Depth of the taxon itself: its position in the lineage of any of its
+            # species (the same for all of them). Using the length of a species'
+            # full lineage, taken from an arbitrary set element, made the result
+            # change between runs.
+            any_lineage = lineage_cache[next(iter(expected_in_taxon))]
+            depth = list(any_lineage).index(taxon) + 1
             if depth > 2:
-                loss_candidates.append((depth, taxon, percentage_lost))
+                loss_candidates.append((depth, -len(expected_in_taxon), str(taxon), taxon, percentage_lost))
 
     if not loss_candidates:
         return []
 
-    loss_candidates.sort() # Sorts by depth (the first element of the tuple)
+    # Shallowest taxon first; ties broken by more species, then by taxon id,
+    # so the choice does not depend on set iteration order.
+    loss_candidates.sort(key=lambda c: c[:3])
     best_loss = loss_candidates[0]
-    return [best_loss[1], best_loss[2]] # Return [taxon, percentage]
+    return [best_loss[3], best_loss[4]] # Return [taxon, percentage]
 
 
 # 5. Determination of the evolutionary event type

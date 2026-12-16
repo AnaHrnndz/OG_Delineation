@@ -221,12 +221,11 @@ def _process_root_ogs(tree: PhyloTree, tax_db: TaxonomyDB, ogs_info: Dict):
     # Case 1: Create ancestral OGs above the root's LCA
     # (e.g., if tree is 'Bacteria', create OGs for 'cellular organisms')
     if lca_tree not in ['1', '131567', 'r_root', 'Unk']:
-        lineage = set( map(str, utils.get_lineage(tax_db, lca_tree) ))
-
-        if '1' in lineage: lineage.remove('1') # Remove 'root'
-        
-        # We want ancestors *not* including the root's own LCA
-        lineage.discard(lca_tree)
+        # Keep the lineage order (from the root down) so OGs are always created,
+        # and written, in the same order. Exclude 'root' ('1') and the root's own
+        # LCA: we want its ancestors only.
+        lineage = [t for t in dict.fromkeys(map(str, utils.get_lineage(tax_db, lca_tree)))
+                   if t not in ('1', str(lca_tree))]
             
         all_leaves = tree.props.get('leaves_in', [])
         
