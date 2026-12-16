@@ -79,8 +79,9 @@ def get_args() -> argparse.Namespace:
     
     # --- Tree Processing Options ---
     tree_opts = parser.add_argument_group('Tree processing options')
-    tree_opts.add_argument('--rooting', choices=['Midpoint', 'MinVar'], default='Midpoint',
-                         help="Rooting method for the tree (default: Midpoint).")
+    tree_opts.add_argument('--rooting', choices=['Midpoint', 'MinVar', 'none'], default='Midpoint',
+                         help="Rooting method for the tree (default: Midpoint). "
+                              "'none' keeps the root of the input tree (e.g. trees already rooted with MinVar).")
 
     # --- Optional Modules ---
     modules = parser.add_argument_group('Optional modules')

@@ -29,7 +29,7 @@ def run_setup(
     
     # 1. Apply the chosen rooting method
     logging.info(f"Applying '{args.rooting}' rooting method...")
-    tree = _apply_rooting(tree, args.rooting, tmpdir, args.sp_delim, tax_db)
+    tree, rooting_applied = _root_tree(tree, args.rooting, tmpdir, args.sp_delim, tax_db)
 
     # 2. Annotate the entire tree with taxonomic information
     logging.info("Annotating tree nodes with taxonomy...")
@@ -49,7 +49,7 @@ def run_setup(
             node.name = f"{generate_internal_node_name(node_counter)}-{get_node_depth(node)}"
             node_counter += 1 # Ensure unique IDs
 
-    logging.info(f"Tree setup complete. Rooting applied: {args.rooting}. "
+    logging.info(f"Tree setup complete. Rooting applied: {rooting_applied}. "
                  f"Total leaves: {len(total_members_in_tree)}, Total species: {total_species_count}")
     
     # Return the processed PhyloTree  
@@ -58,36 +58,64 @@ def run_setup(
 
 # ---  Helper Functions for Rooting ---
 
-def _apply_rooting(tree: PhyloTree, method: str, tmpdir: Path, species_delimiter: str, tax_db: TaxonomyDB = None) -> PhyloTree:
+INPUT_ROOT_KEPT = "none (root of the input tree kept)"
+
+
+def _rooting_failed(method: str, reason: str) -> str:
+    """Logs a rooting failure loudly and returns the status string for the final summary."""
+    logging.error(
+        f"ROOTING FAILED: {method} rooting could not be applied ({reason}). "
+        f"The analysis continues with the ROOT OF THE INPUT TREE."
+    )
+    return f"FAILED {method} -> root of the input tree kept"
+
+
+def _root_tree(tree: PhyloTree, method: str, tmpdir: Path, species_delimiter: str,
+               tax_db: TaxonomyDB = None) -> Tuple[PhyloTree, str]:
     """
-    Roots a tree using either Midpoint or MinVar methods.
+    Roots a tree with Midpoint or MinVar, or keeps the input root ('none').
+
+    Returns the tree and a string describing the rooting actually applied, so
+    that a failed rooting is reported as such (the pipeline then continues with
+    the root of the input tree).
     """
-    
+
     if method == "Midpoint":
         try:
             midpoint = tree.get_midpoint_outgroup()
             if midpoint:
                 tree.set_outgroup(midpoint)
                 logging.info("Midpoint rooting applied successfully.")
-            else:
-                logging.warning("Could not determine a midpoint for rooting. Tree remains unrooted.")
+                return tree, "Midpoint"
+            return tree, _rooting_failed("Midpoint", "no midpoint outgroup could be determined")
         except Exception as e:
             # Catch potential errors during midpoint calculation or setting outgroup
-            logging.error(f"Midpoint rooting failed with an exception: {e}")
-            logging.warning("Tree remains unrooted.")
-    
+            return tree, _rooting_failed("Midpoint", f"exception: {e}")
+
     elif method == "MinVar":
-        # _run_minvar handles its own logging and error reporting
-        tree = _run_minvar(tree, tmpdir, species_delimiter)
+        # _run_minvar logs the details and returns the original tree object if it fails
+        rooted = _run_minvar(tree, tmpdir, species_delimiter)
+        if rooted is tree:
+            return tree, _rooting_failed("MinVar", "see the errors above")
         # MinVar returns a new tree object: re-apply species naming (with merged taxid translation)
-        set_species_naming(tree, species_delimiter, tax_db)
-    elif method is None or method == '':
-        logging.info("No rooting method specified. Tree will not be rooted.")
+        set_species_naming(rooted, species_delimiter, tax_db)
+        return rooted, "MinVar"
+
+    elif method is None or method == '' or method == 'none':
+        logging.info("Rooting 'none': the root of the input tree is kept.")
+        return tree, INPUT_ROOT_KEPT
+
     else:
         # Should not happen if argparse choices are set correctly, but good practice
-        logging.warning(f"Unknown rooting method specified: '{method}'. Tree will not be rooted.")
-     
-    return tree
+        return tree, _rooting_failed(str(method), "unknown rooting method")
+
+
+def _apply_rooting(tree: PhyloTree, method: str, tmpdir: Path, species_delimiter: str, tax_db: TaxonomyDB = None) -> PhyloTree:
+    """
+    Roots a tree using Midpoint or MinVar, or keeps the input root ('none').
+    Kept for backwards compatibility: returns only the tree (see _root_tree).
+    """
+    return _root_tree(tree, method, tmpdir, species_delimiter, tax_db)[0]
 
 
 def _run_minvar(tree: PhyloTree, tmpdir: Path, species_delimiter: str) -> PhyloTree:
