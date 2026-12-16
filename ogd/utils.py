@@ -155,6 +155,44 @@ def get_scientific_name(tax_db: TaxonomyDB, taxid: Union[int, str]) -> str:
     except (ValueError, KeyError):
         return "Unknown" # Handle if taxid is invalid
 
+def get_merged_taxid_map(tax_db: TaxonomyDB, species: Set[str]) -> dict:
+    """Maps species taxids that the NCBI taxonomy has merged into another one
+    to their current taxid (e.g. '299123' -> '40157').
+
+    A merged taxid is detected because its lineage ends in a different taxid.
+    Species not found in the database are left untouched (handled downstream).
+    GTDB names are never merged, so the map is empty for GTDB.
+    """
+    if tax_db is None or is_gtdb(tax_db):
+        return {}
+    merged = {}
+    for sp in sorted(species):
+        try:
+            lineage = tax_db.get_lineage(int(sp))
+        except (ValueError, KeyError):
+            continue
+        if lineage and str(lineage[-1]) != str(sp):
+            merged[str(sp)] = str(lineage[-1])
+    return merged
+
+
+def set_species_naming(tree: PhyloTree, species_delimiter: str, tax_db: TaxonomyDB = None) -> dict:
+    """Sets the species naming function of a gene tree (species = leaf name prefix),
+    translating merged NCBI taxids to their current taxid.
+
+    Leaf names are not modified, only the species derived from them, so every
+    downstream step (taxonomic annotation, species counts, reference tree,
+    outliers, losses) uses the same taxid as the taxonomy database.
+    Returns the translation map that was applied.
+    """
+    def prefix(name):
+        return name.split(species_delimiter)[0]
+
+    merged = get_merged_taxid_map(tax_db, {prefix(leaf.name) for leaf in tree})
+    tree.set_species_naming_function(lambda node: merged.get(prefix(node.name), prefix(node.name)))
+    return merged
+
+
 def update_sp_per_level_in_node(sp_per_level_in_node: defaultdict, tax_db: TaxonomyDB, leaf_node: PhyloTree):
     """Updates a species counter dict based on a leaf node's lineage."""
     

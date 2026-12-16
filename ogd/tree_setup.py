@@ -9,7 +9,7 @@ from ete4 import PhyloTree
 
 # Local application imports
 
-from ogd.utils import TaxonomyDB, generate_internal_node_name, get_node_depth, sanitize_tree_properties
+from ogd.utils import TaxonomyDB, generate_internal_node_name, get_node_depth, sanitize_tree_properties, set_species_naming
 
 # --- Main Setup Function ---
 
@@ -29,7 +29,7 @@ def run_setup(
     
     # 1. Apply the chosen rooting method
     logging.info(f"Applying '{args.rooting}' rooting method...")
-    tree = _apply_rooting(tree, args.rooting, tmpdir, args.sp_delim)
+    tree = _apply_rooting(tree, args.rooting, tmpdir, args.sp_delim, tax_db)
 
     # 2. Annotate the entire tree with taxonomic information
     logging.info("Annotating tree nodes with taxonomy...")
@@ -58,7 +58,7 @@ def run_setup(
 
 # ---  Helper Functions for Rooting ---
 
-def _apply_rooting(tree: PhyloTree, method: str, tmpdir: Path, species_delimiter: str) -> PhyloTree:
+def _apply_rooting(tree: PhyloTree, method: str, tmpdir: Path, species_delimiter: str, tax_db: TaxonomyDB = None) -> PhyloTree:
     """
     Roots a tree using either Midpoint or MinVar methods.
     """
@@ -79,7 +79,8 @@ def _apply_rooting(tree: PhyloTree, method: str, tmpdir: Path, species_delimiter
     elif method == "MinVar":
         # _run_minvar handles its own logging and error reporting
         tree = _run_minvar(tree, tmpdir, species_delimiter)
-        tree.set_species_naming_function(lambda node: node.name.split(species_delimiter)[0])
+        # MinVar returns a new tree object: re-apply species naming (with merged taxid translation)
+        set_species_naming(tree, species_delimiter, tax_db)
     elif method is None or method == '':
         logging.info("No rooting method specified. Tree will not be rooted.")
     else:
