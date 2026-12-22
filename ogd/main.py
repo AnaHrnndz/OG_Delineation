@@ -116,6 +116,10 @@ def get_args() -> argparse.Namespace:
                          help="Annotate with pre-computed emapper results (PFAM table).")
     modules.add_argument('--skip_get_pairs', action='store_true',
                          help="Skip the generation of the ortholog pairs table.")
+    modules.add_argument('--full_annotations', action='store_true',
+                         help="Write every node property to the annotated tree (for development). "
+                              "By default only the final properties are written; the per-node "
+                              "metrics are always written to <tree>.nodes_info.tsv.")
     modules.add_argument('--open_visualization', action='store_true',
                          help="Automatically open the ETE smart view GUI after analysis.")
     modules.add_argument('--only_visualization', action='store_true',

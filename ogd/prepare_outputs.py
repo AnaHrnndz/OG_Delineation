@@ -18,6 +18,41 @@ from ete4 import PhyloTree
 
 import ogd.utils as utils
 
+# Properties written to <tree>.tree_annot.nw by default. --full_annotations writes
+# every property. The per-node metrics left out here go to <tree>.nodes_info.tsv.
+FINAL_TREE_PROPS = {
+    # internal node names (leaf names, distances and supports are always written)
+    'name',
+    # taxonomy. Internal nodes: LCA after excluding outliers (lca_node/lca_node_name,
+    # also in taxid/sci_name) and before (old_lca_node/old_lca_name). named_lineage and
+    # best_tax_name: scientific names for the viewer.
+    'taxid', 'sci_name', 'named_lineage', 'lca_node', 'lca_node_name',
+    'old_lca_node', 'old_lca_name', 'best_tax', 'best_tax_name',
+    # outliers
+    'sp_out', 'sp_out_kept', 'leaves_out', 'len_leaves_out', 'taxo_outlier', 'long_branch_outlier',
+    # event, scores and counts
+    'evoltype_2', 'so_score', 'dup_score', 'inparalogs_rate', 'species_losses',
+    'species_losses_percentage', 'total_leaves', 'len_leaves_in', 'len_sp_in',
+    # duplications and OGs
+    'dup_lineage', 'dup_node_name', 'lca_dup', 'so_score_dup', 'node_create_og',
+    'monophyletic_og', 'og_name', 'pOG', 'paraphyletic_og',
+    # root summary
+    'is_root', 'parameters', 'general_result', 'OGD_annot',
+    # optional steps: recovery and eggNOG-mapper
+    'recover_in', 'recover_seqs', 'seq_out_og',
+    'basal_og', 'dom_arq', 'kegg_ko', 'kegg_path', 'pref_name',
+}
+
+# Columns of <tree>.nodes_info.tsv (one row per internal node, preorder).
+NODES_INFO_COLUMNS = [
+    'node', 'parent', 'evoltype_2', 'lca_node', 'lca_node_name', 'old_lca_node', 'old_lca_name',
+    'best_tax_taxid', 'best_tax_name', 'best_tax_fraction',
+    'total_leaves', 'len_leaves_in', 'len_leaves_out', 'len_sp_in',
+    'so_score', 'dup_score', 'score1', 'score2', 'inparalogs_rate',
+    'species_losses', 'species_losses_percentage', 'lost_from_uppernode',
+    'ch1_name', 'ch2_name', 'sp_out', 'sp_out_kept', 'overlaped_species',
+]
+
 # --- Main Orchestrator for Outputs ---
 
 def finalize_and_write_outputs(
@@ -28,7 +63,8 @@ def finalize_and_write_outputs(
     recovered_seqs: Set[str],
     clean_tree_name: str,
     output_path: Path,
-    args: argparse.Namespace
+    args: argparse.Namespace,
+    tax_db=None
 ):
     """
     Orchestrates all finalization and output writing steps.
@@ -42,9 +78,10 @@ def finalize_and_write_outputs(
         clean_tree_name: The base name for output files.
         output_path: The directory (Path object) to write results to.
         args: The command-line arguments namespace.
+        tax_db: Taxonomy database, used to write scientific names (lineage, best_tax).
     """
 
-    
+
     # 1. Add final summary annotations to the tree root
     _finalize_tree_annotations(tree, ogs_info, total_seqs, seqs_in_ogs, recovered_seqs, args)
 
@@ -56,8 +93,18 @@ def finalize_and_write_outputs(
     seq2ogs = get_seq2og(ogs_info)
     write_seq2ogs(seq2ogs, output_path, clean_tree_name)
 
-    # 4. Sanitize and write the final annotated tree
+    # 4. Per-node metrics table (keeps the metrics left out of the tree)
+    names = _taxid_names(tree, tax_db)
+    write_nodes_info(tree, names, clean_tree_name, output_path)
+
+    # 5. Readable annotations for the viewer: lineage and best_tax with scientific names
+    _add_display_annotations(tree, names)
+
+    # 6. Sanitize and write the final annotated tree (only the final properties,
+    #    unless --full_annotations)
     sanitized_tree, all_props = utils.sanitize_tree_properties(tree)
+    if not getattr(args, 'full_annotations', False):
+        all_props = all_props & FINAL_TREE_PROPS
     utils.write_annotated_tree(sanitized_tree, output_path, clean_tree_name, all_props)
 
 
@@ -96,6 +143,97 @@ def _flag_unassigned_sequences(tree: PhyloTree, seqs_in_ogs: set, total_seqs: se
         if leaf.name in unassigned_seqs:
             leaf.add_prop('seq_out_og', "true")
     logging.info(f"Flagged {len(unassigned_seqs)} sequences as not belonging to any OG.")
+
+
+def _split_best_tax(value) -> tuple:
+    """Splits the internal best_tax value '<taxid>_<fraction>' into (taxid, fraction)."""
+    if not value or '_' not in str(value):
+        return str(value or ''), ''
+    taxid, frac = str(value).rsplit('_', 1)
+    return taxid, frac
+
+
+def _taxid_names(tree: PhyloTree, tax_db) -> Dict[str, str]:
+    """Scientific names of every taxid used in lineages and best_tax, in one query.
+
+    With GTDB (or without a taxonomy) the identifiers are already names.
+    """
+    taxids = set()
+    for node in tree.traverse():
+        taxids.update(str(t) for t in (node.props.get('lineage') or []))
+        taxids.add(_split_best_tax(node.props.get('best_tax'))[0])
+    if tax_db is None or utils.is_gtdb(tax_db):
+        return {t: t for t in taxids}
+    numeric = [int(t) for t in taxids if t.isdigit()]
+    try:
+        translator = tax_db.get_taxid_translator(numeric)
+    except Exception as e:
+        logging.warning(f"Could not translate taxids to scientific names: {e}")
+        translator = {}
+    return {t: translator.get(int(t), t) if t.isdigit() else t for t in taxids}
+
+
+def _clean_name(name: str) -> str:
+    """Newick-safe name for list properties (also removes list/field separators)."""
+    return re.sub(r"[|,;()]", "", utils.sanitize_string_for_newick(str(name)))
+
+
+def _add_display_annotations(tree: PhyloTree, names: Dict[str, str]):
+    """Adds two properties for the viewer: 'named_lineage' (lineage with scientific
+    names, leaves only) and 'best_tax_name' ('<scientific name>_<fraction with 2 decimals>').
+    'best_tax' ('<taxid>_<fraction>') is kept unchanged; the lineage taxids stay in
+    'lineage' (written only with --full_annotations)."""
+    for node in tree.traverse():
+        lineage = node.props.get('lineage')
+        named = node.props.get('named_lineage')  # already present with GTDB
+        if not node.is_leaf:
+            # Leaves only: in internal nodes it would take most of the file (the
+            # LCA name is in sci_name / lca_node_name).
+            node.del_prop('named_lineage')
+        elif named:
+            node.add_prop('named_lineage', [_clean_name(t) for t in named])
+        elif lineage:
+            node.add_prop('named_lineage', [_clean_name(names.get(str(t), t)) for t in lineage])
+        best_tax = node.props.get('best_tax')
+        if best_tax and best_tax != 'NO LEAVES':
+            taxid, frac = _split_best_tax(best_tax)
+            try:
+                frac = f"{float(frac):.2f}"
+            except ValueError:
+                pass
+            node.add_prop('best_tax_name', f"{_clean_name(names.get(taxid, taxid))}_{frac}")
+
+
+def _format_cell(value) -> str:
+    """Formats a property value for a TSV cell (lists and sets as sorted, comma-joined)."""
+    if value is None:
+        return ''
+    if isinstance(value, (list, tuple, set)):
+        items = sorted(map(str, value)) if isinstance(value, set) else map(str, value)
+        return ','.join(items)
+    return str(value)
+
+
+def write_nodes_info(tree: PhyloTree, names: Dict[str, str], clean_tree_name: str, output_path: Path):
+    """Writes one row per internal node with its metrics to <tree>.nodes_info.tsv."""
+    path = output_path / f"{clean_tree_name}.nodes_info.tsv"
+    with open(path, 'w', newline='') as fh:
+        writer = csv.writer(fh, delimiter='\t', lineterminator='\n')
+        writer.writerow(NODES_INFO_COLUMNS)
+        for node in tree.traverse('preorder'):
+            if node.is_leaf:
+                continue
+            taxid, frac = _split_best_tax(node.props.get('best_tax'))
+            row = {
+                'node': node.name,
+                'parent': node.up.name if node.up else '',
+                'best_tax_taxid': taxid,
+                'best_tax_name': names.get(taxid, taxid),
+                'best_tax_fraction': frac,
+            }
+            values = [row[c] if c in row else _format_cell(node.props.get(c)) for c in NODES_INFO_COLUMNS]
+            writer.writerow(values)
+    logging.info(f"Per-node metrics written to: {path}")
 
 
 # --- Worker Functions (File Writing) ---

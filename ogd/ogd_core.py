@@ -111,7 +111,8 @@ def run_ogd_pipeline(args: argparse.Namespace):
         recovered_seqs=recovered_seqs,
         clean_tree_name=clean_tree_name,
         output_path=args.out_path,
-        args=args
+        args=args,
+        tax_db=tax_db
     )
 
     total_timer.stop()

@@ -252,6 +252,7 @@ When a domain-specific threshold is set, it overrides `--sp_ovlap_all` for nodes
 | `--no_inherit_outliers` | False | Prevent outlier status from propagating to parent nodes |
 | `--outlier_min_node_sp N` | `0` | Only detect new taxonomic outliers in nodes with at least N species (0: all nodes); outliers from larger ancestors are still inherited |
 | `--skip_get_pairs` | False | Skip ortholog pairs table generation |
+| `--full_annotations` | False | Write every node property to the annotated tree (development); by default only the final ones |
 
 ---
 
@@ -349,7 +350,8 @@ eggNOG-mapper and its databases (DIAMOND + Pfam) are installed and managed separ
 
 | File | Description | Generated when |
 |------|-------------|----------------|
-| `<tree>.tree_annot.nw` | Annotated gene tree in Newick format | Always |
+| `<tree>.tree_annot.nw` | Annotated gene tree in Newick format (final properties only; every property with `--full_annotations`) | Always |
+| `<tree>.nodes_info.tsv` | One row per internal node: event, LCA, `best_tax`, counts, scores, losses, outliers | Always |
 | `<tree>.ogs_info.tsv` | OG table: taxonomy, scores, members, hierarchy | Always |
 | `<tree>.seq2ogs.tsv` | Sequence → OG mapping (TSV) | Always |
 | `<tree>.seq2ogs.jsonl` | Sequence → OG mapping (JSONL, one line per sequence) | Always |

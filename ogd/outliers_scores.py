@@ -104,6 +104,10 @@ def _process_internal_node(
         logging.warning(f"Node {n.name} has {len(n.children)} children, expected 2. Skipping.")
         return set()
 
+    # LCA of all the species of the node, before excluding outliers (taxid and name).
+    # taxid/sci_name are then overwritten with the LCA after excluding outliers
+    # (also stored as lca_node/lca_node_name, see update_taxonomical_props).
+    n.add_prop('old_lca_node', n.props.get('taxid'))
     n.add_prop('old_lca_name', n.props.get('sci_name'))
 
     # 1. Outlier detection

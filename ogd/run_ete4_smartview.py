@@ -8,13 +8,20 @@ import sys
 
 def run_smartview(tree, alignment, user_ip):
 
-    props_popup = ['node_is_og', 'dist', 'species_losses', 'node_create_og', 'lca_node_name', 'len_leaves_in', 
-    'taxid', 'sci_name', 'lineage', 'lca_dup', 'inparalogs_rate', 'ch1_name', 'dup_node_name', 'is_root', 
-    'total_leaves', 'dups_up', 'ogs_up', 'common_name', 'dups_down', 'so_score_dup','ogs_down', 'score1', 
-    'rank', 'dup_lineage', 'lca_node', 'len_leaves_out', 'species_losses_percentage', 'name', 'ch2_name', 
-    'score2', 'sp_out', 'so_score', 'leaves_out','dup_score', 'overlap', 'evoltype_2', 'mOG', 'len_sp_in', 
-    'best_tax', 'node_is_mog', 'recover_seqs', 'recover_in', 'Preferred_name', 'Preferred_name_counter',
-    'eggNOG_OGs_counter', 'eggNOG_OGs', 'long_branch_outlier']
+    # Properties shown in the popup: those written to the annotated tree by default
+    # (prepare_outputs.FINAL_TREE_PROPS), plus the Newick name, distance and support.
+    props_popup = [
+        'name', 'dist', 'support',
+        'sci_name', 'taxid', 'named_lineage', 'lca_node', 'lca_node_name',
+        'old_lca_node', 'old_lca_name', 'best_tax_name',
+        'evoltype_2', 'so_score', 'dup_score', 'inparalogs_rate',
+        'species_losses', 'species_losses_percentage',
+        'total_leaves', 'len_leaves_in', 'len_sp_in', 'len_leaves_out',
+        'sp_out', 'sp_out_kept', 'leaves_out', 'taxo_outlier', 'long_branch_outlier',
+        'node_create_og', 'monophyletic_og', 'og_name', 'pOG', 'paraphyletic_og',
+        'lca_dup', 'dup_node_name', 'dup_lineage', 'so_score_dup', 'is_root',
+        'recover_seqs', 'recover_in', 'seq_out_og',
+        'pref_name', 'kegg_ko', 'kegg_path', 'basal_og']
 
     if alignment:
         tree.link_to_alignment(alignment=alignment, alg_format='fasta') 
