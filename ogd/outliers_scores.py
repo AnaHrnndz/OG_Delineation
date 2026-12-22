@@ -104,6 +104,10 @@ def _process_internal_node(
         logging.warning(f"Node {n.name} has {len(n.children)} children, expected 2. Skipping.")
         return set()
 
+    # LCA of all the species of the node, before excluding outliers (taxid and name).
+    # taxid/sci_name are then overwritten with the LCA after excluding outliers
+    # (also stored as lca_node/lca_node_name, see update_taxonomical_props).
+    n.add_prop('old_lca_node', n.props.get('taxid'))
     n.add_prop('old_lca_name', n.props.get('sci_name'))
 
     # 1. Outlier detection
@@ -144,10 +148,43 @@ def _detect_node_outliers(n: PhyloTree, content: Dict, parent_outliers: Set[int]
         parent_out_in_node = add_upper_outliers(n, content, parent_outliers)
         sp_out.update(parent_out_in_node)
     
-    #1.2 Detect node-specific taxonomic outliers  
-    sp_out.update(outliers_detection(n, args.lineage_thr, args.best_tax_thr, content, level2sp_mem, sp_out, taxonomy_db))
-    
+    #1.2 Detect node-specific taxonomic outliers
+    new_out = outliers_detection(n, args.lineage_thr, args.best_tax_thr, content, level2sp_mem, sp_out, taxonomy_db,
+                                 min_node_sp=getattr(args, 'outlier_min_node_sp', 0))
+
+    #1.3 Exclude a new outlier only if it changes the node's age, i.e. if it lies
+    # outside the LCA of the remaining species of the node. The others stay in the
+    # node (species overlap, species losses, OGs), are recorded in 'sp_out_kept'
+    # and are not inherited: they may be detected again in a descendant node.
+    sp_out = set(map(str, sp_out))
+    sp_out.update(exclude_outliers_if_lca_changes(n, content, sp_out, set(map(str, new_out)), taxonomy_db))
+
     return sp_out
+
+def exclude_outliers_if_lca_changes(n: PhyloTree, content: Dict, sp_out: Set[str], new_out: Set[str], taxonomy_db: Any) -> Set[str]:
+    """Returns the new outliers that lie outside the LCA of the remaining species of the node.
+
+    The remaining species are those of the node minus the inherited outliers (sp_out)
+    and the new outliers. If nothing remains (a node made only of outliers) or the
+    LCA is undefined, all new outliers are excluded, as in the original criterion.
+    Kept outliers are recorded in the node property 'sp_out_kept'.
+    """
+    if not new_out:
+        return set()
+
+    node_species = {str(leaf.props.get('taxid')) for leaf in content[n]}
+    rest = node_species - sp_out - new_out
+    lca_rest = utils.get_lca_node(rest, taxonomy_db) if rest else None
+    if lca_rest is None or lca_rest in ('Unk', 'r_root'):
+        return new_out
+
+    lca_rest = str(lca_rest)
+    excluded = {sp for sp in new_out
+                if lca_rest not in map(str, utils.get_lineage(taxonomy_db, sp))}
+    kept = new_out - excluded
+    if kept:
+        n.add_prop('sp_out_kept', sorted(kept))
+    return excluded
 
 def add_upper_outliers(n: PhyloTree, content: Dict, parent_outliers: Set[int]) -> Set[int]:
     """Inherits outliers from the parent if its species are in the current node ."""
@@ -156,7 +193,7 @@ def add_upper_outliers(n: PhyloTree, content: Dict, parent_outliers: Set[int]) -
     
     return parent_outliers.intersection(node_species)
 
-def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_out_up, taxonomy_db):
+def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_out_up, taxonomy_db, min_node_sp=0):
 
     """
         Detect outliers for each taxid from lineages
@@ -227,8 +264,14 @@ def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_o
         n.add_prop('best_tax', 'NO LEAVES')
 
 
+    # Optional node-size filter (--outlier_min_node_sp): only look for new taxonomic
+    # outliers in nodes with at least min_node_sp species (all species of the node,
+    # inherited outliers included). Inherited outliers are kept (added by the caller).
+    if min_node_sp and len({str(l.props.get('taxid')) for l in content[n]}) < min_node_sp:
+        return set()
+
     best_tax_lineage =  utils.get_lineage(taxonomy_db, best_tax)
-    
+
     # For the sp that do not belong to the best_tax level, check if are outliers or not
     sp_keep = sp_per_level_in_node[best_tax]
     candidates2remove = sp_in_node.difference(sp_keep)
@@ -263,7 +306,7 @@ def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_o
     return sp2remove
 
 
-# 2. Leaf classification 
+# 2. Leaf classification
 def _classify_leaves(n: PhyloTree, content: Dict, sp_out: Set[str], long_leaves: Set[str]) -> Dict:
     """Classifies the node's leaves into 'in' and 'out' and groups them by child."""
     
@@ -311,7 +354,7 @@ def _calculate_species_overlap(n: PhyloTree, sp_in_ch1: Set[str], sp_in_ch2: Set
     """Calculates and returns the species overlap score."""
     
     overlapped_species = sp_in_ch1.intersection(sp_in_ch2)
-    n.add_prop('overlaped_species', list(overlapped_species))
+    n.add_prop('overlaped_species', sorted(overlapped_species, key=str))
     
     return round(len(overlapped_species) / len(sp_in_set), 4) if sp_in_set else 0.0
 
@@ -435,8 +478,10 @@ def sp_lost(n, sp_out, level2sp_mem):
     sp_in = set(n.props.get('sp_in'))
     
     if lca_node == 'Empty':
-        diff_sp =  sp_out
-        perc_diff_sp = 1.0
+        # Node made only of outliers: there is no LCA to expect species from, and
+        # outliers are not losses.
+        diff_sp = set()
+        perc_diff_sp = 0.0
 
     else:
         if lca_node not in level2sp_mem:
@@ -455,7 +500,11 @@ def sp_lost(n, sp_out, level2sp_mem):
 
 
 def best_lin_lost(expected_sp: Set[str], found_sp: Set[str], taxonomy_db: Any) -> list:
-    """Identifies the most recent and significant lineage loss event."""
+    """Identifies the most inclusive lineage lost from the parent node.
+
+    Candidates are taxa (depth > 2) with >= 80% of their expected species lost;
+    the shallowest one (the largest lost clade) is returned as [taxon, percentage].
+    """
     
     lost_species = expected_sp.difference(found_sp)
     if not lost_species:
@@ -479,17 +528,23 @@ def best_lin_lost(expected_sp: Set[str], found_sp: Set[str], taxonomy_db: Any) -
         percentage_lost = len(lost_in_taxon) / len(expected_in_taxon)
 
         if percentage_lost >= 0.80:
-            # Get depth from any species in the taxon group to avoid extra DB calls
-            depth = len(lineage_cache[next(iter(expected_in_taxon))])
+            # Depth of the taxon itself: its position in the lineage of any of its
+            # species (the same for all of them). Using the length of a species'
+            # full lineage, taken from an arbitrary set element, made the result
+            # change between runs.
+            any_lineage = lineage_cache[next(iter(expected_in_taxon))]
+            depth = list(any_lineage).index(taxon) + 1
             if depth > 2:
-                loss_candidates.append((depth, taxon, percentage_lost))
+                loss_candidates.append((depth, -len(expected_in_taxon), str(taxon), taxon, percentage_lost))
 
     if not loss_candidates:
         return []
 
-    loss_candidates.sort() # Sorts by depth (the first element of the tuple)
+    # Shallowest taxon first; ties broken by more species, then by taxon id,
+    # so the choice does not depend on set iteration order.
+    loss_candidates.sort(key=lambda c: c[:3])
     best_loss = loss_candidates[0]
-    return [best_loss[1], best_loss[2]] # Return [taxon, percentage]
+    return [best_loss[3], best_loss[4]] # Return [taxon, percentage]
 
 
 # 5. Determination of the evolutionary event type
@@ -508,20 +563,25 @@ def _determine_evolutionary_event(n: PhyloTree, taxonomy_db: Any, so_score: floa
 
 # 6. Save remaining properties
 def _set_final_node_properties(n: PhyloTree, classification: Dict, sp_out: Set[str], so_score: float):
-    """Adds all final calculated properties to the node."""
-    n.add_prop('sp_in', list(set(classification['sp_in'])))
+    """Adds all final calculated properties to the node.
+
+    Set-valued properties are stored as sorted lists so that the annotated
+    tree is identical across runs (set iteration order depends on Python's
+    per-process hash randomization).
+    """
+    n.add_prop('sp_in', sorted(set(classification['sp_in']), key=str))
     n.add_prop('len_sp_in', len(set(classification['sp_in'])))
-    n.add_prop('sp_in_ch1', list(classification['sp_in_ch1']))
-    n.add_prop('sp_in_ch2', list(classification['sp_in_ch2']))
+    n.add_prop('sp_in_ch1', sorted(classification['sp_in_ch1'], key=str))
+    n.add_prop('sp_in_ch2', sorted(classification['sp_in_ch2'], key=str))
     n.add_prop('ch1_name', n.children[0].props.get('name'))
     n.add_prop('ch2_name', n.children[1].props.get('name'))
-    n.add_prop('leaves_in', list(classification['leaves_in_names']))
+    n.add_prop('leaves_in', sorted(classification['leaves_in_names'], key=str))
     n.add_prop('total_leaves', len(n))
     n.add_prop('len_leaves_in', len(classification['leaves_in']))
     n.add_prop('len_leaves_out', len(classification['leaves_out']))
-    n.add_prop('leaves_ch1', list(classification['leaves_in_ch1']))
-    n.add_prop('leaves_ch2', list(classification['leaves_in_ch2']))
-    n.add_prop('leaves_out', list(classification['leaves_out']))
+    n.add_prop('leaves_ch1', sorted(classification['leaves_in_ch1'], key=str))
+    n.add_prop('leaves_ch2', sorted(classification['leaves_in_ch2'], key=str))
+    n.add_prop('leaves_out', sorted(classification['leaves_out'], key=str))
     n.add_prop('so_score', so_score)
-    n.add_prop('sp_out', list(sp_out))
+    n.add_prop('sp_out', sorted(sp_out, key=str))
 

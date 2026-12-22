@@ -71,16 +71,24 @@ def get_args() -> argparse.Namespace:
     params.add_argument('--lineage_threshold', dest='lineage_thr', default=0.05, type=float,
                         help="Threshold for taxonomic outlier detection (default: 0.05).")
     params.add_argument('--best_taxa_threshold', dest='best_tax_thr', default=0.9, type=float,
-                        help="Threshold for LCA annotation confidence (default: 0.9).")
+                        help="Minimum fraction of the node's species in best_tax, the taxon used to "
+                             "pick outlier candidates (default: 0.9; allowed range 0.6-1). With a "
+                             "50/50 split no taxon reaches it and best_tax goes up to the common "
+                             "ancestor.")
     params.add_argument('--species_losses_perct', dest='sp_loss_perc', default=0.7, type=float,
                         help="Threshold for species loss percentage (default: 0.7).")
     params.add_argument('--no_inherit_outliers',  action='store_true',
                         help="Flag to prevent outliers from being inherited by parent nodes.")
-    
+    params.add_argument('--outlier_min_node_sp', type=int, default=0, metavar='N',
+                        help="Only detect new taxonomic outliers in nodes with at least N species; "
+                             "outliers detected in larger ancestors are still inherited "
+                             "(default: 0, all nodes; recommended value: 20).")
+
     # --- Tree Processing Options ---
     tree_opts = parser.add_argument_group('Tree processing options')
-    tree_opts.add_argument('--rooting', choices=['Midpoint', 'MinVar'], default='Midpoint',
-                         help="Rooting method for the tree (default: Midpoint).")
+    tree_opts.add_argument('--rooting', choices=['Midpoint', 'MinVar', 'none'], default='Midpoint',
+                         help="Rooting method for the tree (default: Midpoint). "
+                              "'none' keeps the root of the input tree (e.g. trees already rooted with MinVar).")
 
     # --- Optional Modules ---
     modules = parser.add_argument_group('Optional modules')
@@ -111,6 +119,10 @@ def get_args() -> argparse.Namespace:
                          help="Annotate with pre-computed emapper results (PFAM table).")
     modules.add_argument('--skip_get_pairs', action='store_true',
                          help="Skip the generation of the ortholog pairs table.")
+    modules.add_argument('--full_annotations', action='store_true',
+                         help="Write every node property to the annotated tree (for development). "
+                              "By default only the final properties are written; the per-node "
+                              "metrics are always written to <tree>.nodes_info.tsv.")
     modules.add_argument('--open_visualization', action='store_true',
                          help="Automatically open the ETE smart view GUI after analysis.")
     modules.add_argument('--only_visualization', action='store_true',
@@ -128,6 +140,14 @@ def _validate_args(args: argparse.Namespace):
     logging.info("Validating input arguments...")
     if not args.tree.is_file():
         raise FileNotFoundError(f"Input tree file not found: {args.tree}")
+
+    # --- Check thresholds ---
+    # best_tax must be a clear majority. With <= 0.5 two taxa of the same depth can
+    # both reach the threshold (e.g. 5 primates + 5 rodents, or any 2-species node)
+    # and the choice would be arbitrary.
+    if not 0.6 <= args.best_tax_thr <= 1:
+        raise ValueError(f"--best_taxa_threshold must be between 0.6 and 1 (got {args.best_tax_thr}). "
+                         "Lower values do not define a clear majority taxon.")
 
     # --- Check dependencies for optional modules ---
     alignment_needed = args.run_recovery or args.run_emapper or args.path2emapper_pfams

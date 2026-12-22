@@ -1,0 +1,26 @@
+{
+  "generated_with": {
+    "commit": "2a03c0e",
+    "taxonomy_db": "eggX_taxa.sqlite",
+    "ete4": "4.4.0",
+    "parameters": "defaults"
+  },
+  "files": {
+    "seq2ogs.jsonl": {
+      "lines": 1081,
+      "sha256": "624c1ce9881c16f4d3b91ee9006bb45e7766cf5e9a4469368279e4cd8ade2898"
+    },
+    "pairs.tsv": {
+      "lines": 357031,
+      "sha256": "fc53d91c7f28e685abaccd5c1a1486d69944ece59adf96ec946bbf43d89dc854"
+    },
+    "strict_pairs.tsv": {
+      "lines": 345070,
+      "sha256": "09b6228f0b132a3b8f976a490c58d3915a16a2d1d3c1ac20dcc2898967630f23"
+    },
+    "tree_annot.nw": {
+      "lines": 1,
+      "sha256": "fce038be8eb0e775de8061d949708f7a28a14a2061a4c31f1892175efd8fd1ec"
+    }
+  }
+}

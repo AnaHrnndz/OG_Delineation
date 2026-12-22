@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Tuple, Union
 
 from ete4 import GTDBTaxa, NCBITaxa, PhyloTree
-from ogd.utils import TaxonomyDB
+from ogd.utils import TaxonomyDB, set_species_naming
 
 # --- Main Orchestrator Function ---
 
@@ -35,7 +35,8 @@ def load_all_input_files(args: argparse.Namespace) -> Tuple[PhyloTree, TaxonomyD
     # 2. Load Gene Tree
     gene_tree = _load_gene_tree(
         tree_path=args.tree, 
-        species_delimiter=args.sp_delim
+        species_delimiter=args.sp_delim,
+        taxonomy_db=taxonomy_db
     )
     
     # 3. Load or Generate Reference Species Tree
@@ -56,7 +57,7 @@ def load_all_input_files(args: argparse.Namespace) -> Tuple[PhyloTree, TaxonomyD
 
 # ---  Helper Functions ---
 
-def _load_gene_tree(tree_path: Path, species_delimiter: str) -> PhyloTree:
+def _load_gene_tree(tree_path: Path, species_delimiter: str, taxonomy_db: TaxonomyDB = None) -> PhyloTree:
     """
     Loads a gene tree, resolves polytomies, and sets the species naming function.
     """
@@ -73,9 +74,6 @@ def _load_gene_tree(tree_path: Path, species_delimiter: str) -> PhyloTree:
     #  Resolve polytomies (essential for many downstream analyses)
     t.resolve_polytomy()
     
-    # This function sets how species are identified from leaf names
-    t.set_species_naming_function(lambda node: node.name.split(species_delimiter)[0])
-
     # Validate that the delimiter is present in all leaf names
     missing = [leaf.name for leaf in t if species_delimiter not in leaf.name]
     if missing:
@@ -84,6 +82,17 @@ def _load_gene_tree(tree_path: Path, species_delimiter: str) -> PhyloTree:
             f"Example: '{missing[0]}'. Please check your --sp_delim parameter."
         )
         sys.exit(1)
+
+    # This function sets how species are identified from leaf names.
+    # Merged NCBI taxids are translated to their current taxid so that the
+    # species in the tree match the taxonomy (otherwise e.g. a species with a
+    # merged taxid is counted as lost in nodes where it is present).
+    merged = set_species_naming(t, species_delimiter, taxonomy_db)
+    if merged:
+        logging.warning(
+            f"{len(merged)} merged taxid(s) in the gene tree translated to their current taxid: "
+            + ", ".join(f"{old}->{new}" for old, new in merged.items())
+        )
 
     return t
 
