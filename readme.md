@@ -247,10 +247,10 @@ When a domain-specific threshold is set, it overrides `--sp_ovlap_all` for nodes
 | Argument | Default | Description |
 |----------|---------|-------------|
 | `--lineage_threshold FLOAT` | `0.05` | Min fraction of sequences to consider a taxon represented at a node (below → outlier) |
-| `--best_taxa_threshold FLOAT` | `0.9` | Confidence threshold for LCA taxonomic annotation |
+| `--best_taxa_threshold FLOAT` | `0.9` | Minimum fraction of the node's species in `best_tax` (the majority taxon used to pick outlier candidates). Allowed range 0.6–1: with a 50/50 split no taxon reaches it and `best_tax` goes up to the common ancestor |
 | `--species_losses_perct FLOAT` | `0.7` | Max fraction of species loss tolerated at a duplication node |
 | `--no_inherit_outliers` | False | Prevent outlier status from propagating to parent nodes |
-| `--outlier_min_node_sp N` | `0` | Only detect new taxonomic outliers in nodes with at least N species (0: all nodes); outliers from larger ancestors are still inherited |
+| `--outlier_min_node_sp N` | `0` | Only detect new taxonomic outliers in nodes with at least N species (0: all nodes; recommended: 20); outliers from larger ancestors are still inherited |
 | `--skip_get_pairs` | False | Skip ortholog pairs table generation |
 | `--full_annotations` | False | Write every node property to the annotated tree (development); by default only the final ones |
 
@@ -440,4 +440,5 @@ eggNOG-mapper and its databases (DIAMOND + Pfam) are installed and managed separ
 
 - The **eggNOG-mapper annotation** module (`--run_emapper`) runs on **Linux only** (the pip-installed eggNOG-mapper bundles a Linux-only DIAMOND binary). The core OG delineation works on Linux and macOS.
 - **GTDB taxonomy** (`--taxonomy_type GTDB`) is experimental and not fully supported yet.
+- **Taxonomic outliers and node age.** A detected outlier is only excluded if it lies outside the LCA of the remaining species of the node. When several misplaced sequences are nested one inside another (e.g. a few sauropsids inside a mammal clade, detected at different ancestor nodes), the ones kept higher up are not inherited and can make some speciation nodes look older than they are (e.g. Amniota instead of Mammalia). This is a known, accepted limitation of the criterion.
 - The **sequence recovery** module is not ready for general use yet and is therefore not documented here.

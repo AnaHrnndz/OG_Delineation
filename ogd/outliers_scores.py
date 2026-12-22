@@ -478,8 +478,10 @@ def sp_lost(n, sp_out, level2sp_mem):
     sp_in = set(n.props.get('sp_in'))
     
     if lca_node == 'Empty':
-        diff_sp =  sp_out
-        perc_diff_sp = 1.0
+        # Node made only of outliers: there is no LCA to expect species from, and
+        # outliers are not losses.
+        diff_sp = set()
+        perc_diff_sp = 0.0
 
     else:
         if lca_node not in level2sp_mem:
