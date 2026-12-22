@@ -8,8 +8,8 @@ It runs the full pipeline with default parameters and checks that:
      three OGs at Vertebrata (7742), one per paralog (TP53, TP63, TP73), each
      with a single human sequence (Gabaldón 2008, Genome Biol 9:235, fig. 1).
 
-ogs_info.tsv and seq2ogs.tsv are stored in full, so a failure shows what
-changed. The larger files (pairs, strict pairs, seq2ogs.jsonl, annotated tree)
+ogs_info.tsv, seq2ogs.tsv and nodes_info.tsv are stored in full, so a failure
+shows what changed. The larger files (pairs, strict pairs, seq2ogs.jsonl, annotated tree)
 are checked by line count and sha256 (manifest.json).
 
 The reference depends on the taxonomy database: it was generated with the
@@ -42,7 +42,7 @@ DB_ENV = "OGD_TAXONOMY_DB"
 UPDATE_ENV = "OGD_UPDATE_EXPECTED"
 
 PREFIX = "P53"
-FULL_FILES = ["ogs_info.tsv", "seq2ogs.tsv"]
+FULL_FILES = ["ogs_info.tsv", "seq2ogs.tsv", "nodes_info.tsv"]
 HASHED_FILES = ["seq2ogs.jsonl", "pairs.tsv", "strict_pairs.tsv", "tree_annot.nw"]
 
 VERTEBRATA = "7742"
