@@ -144,10 +144,43 @@ def _detect_node_outliers(n: PhyloTree, content: Dict, parent_outliers: Set[int]
         parent_out_in_node = add_upper_outliers(n, content, parent_outliers)
         sp_out.update(parent_out_in_node)
     
-    #1.2 Detect node-specific taxonomic outliers  
-    sp_out.update(outliers_detection(n, args.lineage_thr, args.best_tax_thr, content, level2sp_mem, sp_out, taxonomy_db))
-    
+    #1.2 Detect node-specific taxonomic outliers
+    new_out = outliers_detection(n, args.lineage_thr, args.best_tax_thr, content, level2sp_mem, sp_out, taxonomy_db,
+                                 min_node_sp=getattr(args, 'outlier_min_node_sp', 0))
+
+    #1.3 Exclude a new outlier only if it changes the node's age, i.e. if it lies
+    # outside the LCA of the remaining species of the node. The others stay in the
+    # node (species overlap, species losses, OGs), are recorded in 'sp_out_kept'
+    # and are not inherited: they may be detected again in a descendant node.
+    sp_out = set(map(str, sp_out))
+    sp_out.update(exclude_outliers_if_lca_changes(n, content, sp_out, set(map(str, new_out)), taxonomy_db))
+
     return sp_out
+
+def exclude_outliers_if_lca_changes(n: PhyloTree, content: Dict, sp_out: Set[str], new_out: Set[str], taxonomy_db: Any) -> Set[str]:
+    """Returns the new outliers that lie outside the LCA of the remaining species of the node.
+
+    The remaining species are those of the node minus the inherited outliers (sp_out)
+    and the new outliers. If nothing remains (a node made only of outliers) or the
+    LCA is undefined, all new outliers are excluded, as in the original criterion.
+    Kept outliers are recorded in the node property 'sp_out_kept'.
+    """
+    if not new_out:
+        return set()
+
+    node_species = {str(leaf.props.get('taxid')) for leaf in content[n]}
+    rest = node_species - sp_out - new_out
+    lca_rest = utils.get_lca_node(rest, taxonomy_db) if rest else None
+    if lca_rest is None or lca_rest in ('Unk', 'r_root'):
+        return new_out
+
+    lca_rest = str(lca_rest)
+    excluded = {sp for sp in new_out
+                if lca_rest not in map(str, utils.get_lineage(taxonomy_db, sp))}
+    kept = new_out - excluded
+    if kept:
+        n.add_prop('sp_out_kept', sorted(kept))
+    return excluded
 
 def add_upper_outliers(n: PhyloTree, content: Dict, parent_outliers: Set[int]) -> Set[int]:
     """Inherits outliers from the parent if its species are in the current node ."""
@@ -156,7 +189,7 @@ def add_upper_outliers(n: PhyloTree, content: Dict, parent_outliers: Set[int]) -
     
     return parent_outliers.intersection(node_species)
 
-def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_out_up, taxonomy_db):
+def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_out_up, taxonomy_db, min_node_sp=0):
 
     """
         Detect outliers for each taxid from lineages
@@ -227,8 +260,14 @@ def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_o
         n.add_prop('best_tax', 'NO LEAVES')
 
 
+    # Optional node-size filter (--outlier_min_node_sp): only look for new taxonomic
+    # outliers in nodes with at least min_node_sp species (all species of the node,
+    # inherited outliers included). Inherited outliers are kept (added by the caller).
+    if min_node_sp and len({str(l.props.get('taxid')) for l in content[n]}) < min_node_sp:
+        return set()
+
     best_tax_lineage =  utils.get_lineage(taxonomy_db, best_tax)
-    
+
     # For the sp that do not belong to the best_tax level, check if are outliers or not
     sp_keep = sp_per_level_in_node[best_tax]
     candidates2remove = sp_in_node.difference(sp_keep)
@@ -263,7 +302,7 @@ def outliers_detection(n, lineage_thr, best_tax_thr, content, level2sp_mem, sp_o
     return sp2remove
 
 
-# 2. Leaf classification 
+# 2. Leaf classification
 def _classify_leaves(n: PhyloTree, content: Dict, sp_out: Set[str], long_leaves: Set[str]) -> Dict:
     """Classifies the node's leaves into 'in' and 'out' and groups them by child."""
     

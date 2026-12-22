@@ -47,7 +47,7 @@ The core script (`og_delineation.py`) follows these steps to delineate **Ortholo
    - Tree rooting (*Midpoint* or *MinVar* via FastRoot).
    - Taxonomic annotation (NCBI).
 3. **Outlier Detection and Score Calculation** — Computes key metrics:
-   - Detection of long-branch outliers and taxonomically misplaced sequences.
+   - Detection of long-branch outliers and taxonomically misplaced sequences. A taxonomic outlier is only excluded from a node if it lies outside the LCA of the remaining species of that node (i.e. if it would make the node look older); the others are kept and recorded in `sp_out_kept`.
    - Calculation of **Species Overlap (SO)**, *Duplication Score*, *Inparalogs Rate*, and *Lineage Loss*.
 4. **HQ-Duplication Detection** — Selects high-quality duplication events that define OG roots.
 5. **OG Generation** — Delineates three OG types: monophyletic (mOGs), paraphyletic (pOGs), and root-level OGs.
@@ -250,6 +250,7 @@ When a domain-specific threshold is set, it overrides `--sp_ovlap_all` for nodes
 | `--best_taxa_threshold FLOAT` | `0.9` | Confidence threshold for LCA taxonomic annotation |
 | `--species_losses_perct FLOAT` | `0.7` | Max fraction of species loss tolerated at a duplication node |
 | `--no_inherit_outliers` | False | Prevent outlier status from propagating to parent nodes |
+| `--outlier_min_node_sp N` | `0` | Only detect new taxonomic outliers in nodes with at least N species (0: all nodes); outliers from larger ancestors are still inherited |
 | `--skip_get_pairs` | False | Skip ortholog pairs table generation |
 
 ---

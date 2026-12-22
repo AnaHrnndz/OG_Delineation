@@ -76,7 +76,11 @@ def get_args() -> argparse.Namespace:
                         help="Threshold for species loss percentage (default: 0.7).")
     params.add_argument('--no_inherit_outliers',  action='store_true',
                         help="Flag to prevent outliers from being inherited by parent nodes.")
-    
+    params.add_argument('--outlier_min_node_sp', type=int, default=0, metavar='N',
+                        help="Only detect new taxonomic outliers in nodes with at least N species; "
+                             "outliers detected in larger ancestors are still inherited "
+                             "(default: 0, all nodes).")
+
     # --- Tree Processing Options ---
     tree_opts = parser.add_argument_group('Tree processing options')
     tree_opts.add_argument('--rooting', choices=['Midpoint', 'MinVar', 'none'], default='Midpoint',

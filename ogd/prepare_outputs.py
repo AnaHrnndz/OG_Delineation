@@ -76,6 +76,8 @@ def _finalize_tree_annotations(
     if args.so_bact is not None: params.append(f"sp_ovlap_bact@{args.so_bact}")
     if args.so_euk is not None: params.append(f"sp_ovlap_euk@{args.so_euk}")
     if args.so_arq is not None: params.append(f"sp_ovlap_arq@{args.so_arq}")
+    if getattr(args, 'outlier_min_node_sp', 0):
+        params.append(f"outlier_min_node_sp@{args.outlier_min_node_sp}")
     tree.add_prop('parameters', '|'.join(params))
 
     seqs_out_ogs = total_seqs - seqs_in_ogs
